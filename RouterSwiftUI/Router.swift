@@ -394,6 +394,11 @@ public class RouterSimple: Router, ObservableObject
             return nil
         }
 
+        if controller.presentationStyle.isOverlayPresentation == false
+        {
+            CloseOverlayPresentations()
+        }
+
         if replace
         {
             return DoReplace( params: params, controller: controller )
@@ -498,6 +503,14 @@ public class RouterSimple: Router, ObservableObject
     private func CloseNoStackPresentations()
     {
         while let last = viewStack.last, last.presentationStyle.isNoStackPresentation
+        {
+            Close()
+        }
+    }
+
+    private func CloseOverlayPresentations()
+    {
+        while let last = viewStack.last, last.presentationStyle.isOverlayPresentation
         {
             Close()
         }

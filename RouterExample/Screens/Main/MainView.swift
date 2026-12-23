@@ -98,6 +98,19 @@ struct HomeView: RouterView
                         tint: .blue
                     )
                 }
+
+                Button
+                {
+                    router.Route( PresentationFullScreenPath() )
+                } label:
+                {
+                    MainMenuRow(
+                        title: "Presentation demo",
+                        subtitle: "Full screen, dialog, bottom sheet и push-переходы.",
+                        systemImage: "rectangle.on.rectangle.angled",
+                        tint: .orange
+                    )
+                }
             }
         }
         .buttonStyle( .plain )

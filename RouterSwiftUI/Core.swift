@@ -137,6 +137,17 @@ public enum RoutePresentationStyle
             return true
         }
     }
+
+    public var isOverlayPresentation: Bool
+    {
+        switch self
+        {
+        case .dialog, .bottomSheet:
+            return true
+        case .push, .fullScreen:
+            return false
+        }
+    }
 }
 
 public enum RouteContainerStyle

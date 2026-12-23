@@ -2,34 +2,30 @@ import Combine
 import SwiftUI
 
 @MainActor
+struct RouterNavigationLayer
+{
+    let id: String
+    let entries: [RouteEntry]
+    let fullScreenEntry: RouteEntry?
+}
+
+@MainActor
 public final class SwiftUINavigator: ObservableObject
 {
     public var root: RouteEntry?
     {
-        fullItems.first
+        navigationLayers.first?.entries.first
     }
 
     public var stack: [RouteEntry]
     {
         get
         {
-            Array( fullItems.dropFirst() )
+            Array( (navigationLayers.first?.entries ?? []).dropFirst() )
         }
         set
         {
-            let visibleFullEntries = ([root].compactMap { $0 } + newValue)
-            let visibleFullIDs = Set( visibleFullEntries.map( \.id ) )
-            var ownerIsVisible = false
-
-            items = items.filter {
-                if case .push = $0.presentationStyle
-                {
-                    ownerIsVisible = visibleFullIDs.contains( $0.id )
-                    return ownerIsVisible
-                }
-
-                return ownerIsVisible
-            }
+            SetRootStack( newValue )
         }
     }
 
@@ -70,9 +66,14 @@ public final class SwiftUINavigator: ObservableObject
     {
         get
         {
-            guard case .fullScreen = items.last?.presentationStyle else { return nil }
+            items.last( where: {
+                if case .fullScreen = $0.presentationStyle
+                {
+                    return true
+                }
 
-            return items.last
+                return false
+            } )
         }
         set
         {
@@ -119,15 +120,32 @@ public final class SwiftUINavigator: ObservableObject
     @Published
     public private(set) var items = [RouteEntry]()
 
-    private var fullItems: [RouteEntry]
+    var navigationLayers: [RouterNavigationLayer]
     {
-        items.filter {
-            if case .push = $0.presentationStyle
-            {
-                return true
-            }
+        var entries = [[RouteEntry]()]
+        var ids = ["root"]
+        var fullScreenEntries = [RouteEntry?]( repeating: nil, count: 1 )
 
-            return false
+        for item in items
+        {
+            switch item.presentationStyle
+            {
+            case .push:
+                entries[entries.count - 1].append( item )
+            case .fullScreen:
+                entries.append( [item] )
+                ids.append( item.id )
+                fullScreenEntries.append( item )
+            case .dialog, .bottomSheet:
+                break
+            }
+        }
+
+        return entries.indices.map {
+            RouterNavigationLayer(
+                id: ids[$0],
+                entries: entries[$0],
+                fullScreenEntry: fullScreenEntries[$0] )
         }
     }
 
@@ -187,6 +205,85 @@ public final class SwiftUINavigator: ObservableObject
     func RemoveAll()
     {
         items.removeAll()
+    }
+
+    func NavigationLayer( at index: Int ) -> RouterNavigationLayer?
+    {
+        if navigationLayers.indices.contains( index ) == false
+        {
+            return nil
+        }
+
+        return navigationLayers[index]
+    }
+
+    func FullScreen( after layerIndex: Int ) -> RouteEntry?
+    {
+        guard let layer = NavigationLayer( at: layerIndex + 1 ) else { return nil }
+
+        return layer.fullScreenEntry
+    }
+
+    func Dialog( for layerIndex: Int ) -> RouteEntry?
+    {
+        guard let last = items.last else { return nil }
+        if LayerIndex( for: last ) != layerIndex
+        {
+            return nil
+        }
+
+        guard case .dialog = last.presentationStyle else { return nil }
+
+        return last
+    }
+
+    func BottomSheet( for layerIndex: Int ) -> RouteEntry?
+    {
+        guard let last = items.last else { return nil }
+        if LayerIndex( for: last ) != layerIndex
+        {
+            return nil
+        }
+
+        guard case .bottomSheet = last.presentationStyle else { return nil }
+
+        return last
+    }
+
+    func SetLayerStack( _ stack: [RouteEntry], at layerIndex: Int )
+    {
+        guard let layer = NavigationLayer( at: layerIndex ) else { return }
+
+        let visibleIDs = Set( ([layer.entries.first].compactMap { $0 } + stack).map( \.id ) )
+        let layerIDs = Set( layer.entries.map( \.id ) )
+        items.removeAll {
+            layerIDs.contains( $0.id ) && visibleIDs.contains( $0.id ) == false
+        }
+    }
+
+    private func SetRootStack( _ stack: [RouteEntry] )
+    {
+        SetLayerStack( stack, at: 0 )
+    }
+
+    private func LayerIndex( for entry: RouteEntry ) -> Int
+    {
+        var index = 0
+
+        for item in items
+        {
+            if item.id == entry.id
+            {
+                return index
+            }
+
+            if case .fullScreen = item.presentationStyle
+            {
+                index += 1
+            }
+        }
+
+        return index
     }
 
 }

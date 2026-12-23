@@ -74,6 +74,13 @@ struct TestBottomSheetPath: RoutePath, EmptyParamsPath
     }
 }
 
+struct TestFullScreenPath: RoutePath, EmptyParamsPath
+{
+    init()
+    {
+    }
+}
+
 struct TestGeneratedPlainPath: RoutePath, EmptyParamsPath
 {
     init(   )
@@ -165,6 +172,14 @@ struct TestSheetView: RouterBottomSheetView
     var body: some View
     {
         Text(    "Sheet" )
+    }
+}
+
+struct TestFullScreenView: RouterFullScreenView
+{
+    var body: some View
+    {
+        Text(    "Full screen" )
     }
 }
 
@@ -473,6 +488,11 @@ final class TestDialogController: RouteController<TestDialogPath, TestDialogView
 
 @Route( uri: "/bottom-sheet" )
 final class TestBottomSheetController: RouteController<TestBottomSheetPath, TestSheetView>
+{
+}
+
+@Route( uri: "/full-screen" )
+final class TestFullScreenController: RouteController<TestFullScreenPath, TestFullScreenView>
 {
 }
 
@@ -859,20 +879,89 @@ struct RouterSwiftUITests
         router.BindExecutor( SwiftUICommandExecutor( navigator: navigator ) )
         router.Route( TestHomePath() )
         router.Route( TestDialogPath() )
+
+        #expect( navigator.items.count == 2 )
+        #expect( navigator.sheet?.path.Typed( TestDialogPath.self ) != nil )
+
         router.Route( TestSettingsPath( section: "next" ) )
 
-        #expect( navigator.items.count == 3 )
+        #expect( navigator.items.count == 2 )
         #expect( navigator.sheet == nil )
         #expect( navigator.stack.last?.path.Typed( TestSettingsPath.self )?.section == "next" )
 
         router.Back()
 
-        #expect( navigator.items.count == 2 )
-        #expect( navigator.sheet?.path.Typed( TestDialogPath.self ) != nil )
-
         router.Route( TestBottomSheetPath() )
-        #expect( navigator.sheet == nil )
+        #expect( navigator.items.count == 2 )
         #expect( navigator.bottomSheet?.path.Typed( TestBottomSheetPath.self ) != nil )
+    }
+
+    @Test
+    func NavigatorPreservesFullScreenBehindBottomSheet() throws
+    {
+        let router = MakeRouter()
+        let navigator = SwiftUINavigator()
+
+        router.BindExecutor( SwiftUICommandExecutor( navigator: navigator ) )
+        router.Route( TestHomePath() )
+        router.Route( TestFullScreenPath() )
+        router.Route( TestBottomSheetPath() )
+
+        #expect( navigator.navigationLayers.count == 2 )
+        #expect( navigator.NavigationLayer( at: 1 )?.entries.first?.path.Typed( TestFullScreenPath.self ) != nil )
+        #expect( navigator.BottomSheet( for: 1 )?.path.Typed( TestBottomSheetPath.self ) != nil )
+
+        router.Back()
+
+        #expect( navigator.BottomSheet( for: 1 ) == nil )
+        #expect( navigator.FullScreen( after: 0 )?.path.Typed( TestFullScreenPath.self ) != nil )
+    }
+
+    @Test
+    func NavigatorPushesInsideFullScreenLayer() throws
+    {
+        let router = MakeRouter()
+        let navigator = SwiftUINavigator()
+
+        router.BindExecutor( SwiftUICommandExecutor( navigator: navigator ) )
+        router.Route( TestHomePath() )
+        router.Route( TestFullScreenPath() )
+        router.Route( TestSettingsPath( section: "inside" ) )
+
+        #expect( navigator.NavigationLayer( at: 0 )?.entries.count == 1 )
+        #expect( navigator.NavigationLayer( at: 1 )?.entries.count == 2 )
+        #expect( navigator.NavigationLayer( at: 1 )?.entries.last?.path.Typed( TestSettingsPath.self )?.section == "inside" )
+    }
+
+    @Test
+    func NavigatorCreatesNestedFullScreenLayers() throws
+    {
+        let router = MakeRouter()
+        let navigator = SwiftUINavigator()
+
+        router.BindExecutor( SwiftUICommandExecutor( navigator: navigator ) )
+        router.Route( TestHomePath() )
+        router.Route( TestFullScreenPath() )
+        router.Route( TestSettingsPath( section: "inside" ) )
+        router.Route( TestFullScreenPath() )
+
+        #expect( navigator.navigationLayers.count == 3 )
+        #expect( navigator.NavigationLayer( at: 2 )?.entries.first?.path.Typed( TestFullScreenPath.self ) != nil )
+    }
+
+    @Test
+    func NavigatorClosesBottomSheetBeforePush() throws
+    {
+        let router = MakeRouter()
+        let navigator = SwiftUINavigator()
+
+        router.BindExecutor( SwiftUICommandExecutor( navigator: navigator ) )
+        router.Route( TestHomePath() )
+        router.Route( TestBottomSheetPath() )
+        router.Route( TestSettingsPath( section: "after-sheet" ) )
+
+        #expect( navigator.bottomSheet == nil )
+        #expect( navigator.NavigationLayer( at: 0 )?.entries.last?.path.Typed( TestSettingsPath.self )?.section == "after-sheet" )
     }
 
     @Test
